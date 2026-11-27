@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Sensei — On-Page Character Teacher",
+  "version": "0.1.0",
+  "description": "A floating character that notices reading friction and drops tiny on-device explanations right into the page.",
+  "minimum_chrome_version": "138",
+  "permissions": ["offscreen", "storage", "activeTab"],
+  "background": { "service_worker": "src/background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "Sensei" },
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["src/content.js"], "run_at": "document_idle" }
+  ],
+  "commands": {
+    "demo-trigger": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Simulate reading friction on the current page"
+    }
+  }
+}
