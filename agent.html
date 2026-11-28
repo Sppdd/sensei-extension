@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Sensei Agent</title>
+<style>
+  :root {
+    --lime: #d9ea86; --lime-2: #eef6c4; --pill: #cfe76f; --ink: #17301b; --muted: #55705a;
+    --card: #fbfdf3; --line: #e2ecc6; --green-1: #4f8a3a; --green-2: #23502c; --glass: rgba(24, 38, 26, .78);
+    --ok: #2f7d3a; --bad: #b4492a; --warn: #a86a12; --cloud: #2f55c9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --lime: #1a2a1c; --lime-2: #22361f; --pill: #b7d65a; --ink: #e9f2dc; --muted: #a5bb9e; --card: #20311f; --line: #2f472c;
+      --green-1: #2f5d2a; --green-2: #14301a; --ok: #8fd17a; --bad: #f08c6a; --warn: #f0c06a; --cloud: #9db4ff; }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--lime); }
+  body { margin: 0; padding: 14px 14px 56px; font: 13.5px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  [hidden] { display: none !important; }
+  button { font: inherit; cursor: pointer; border: 0; }
+  :focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px; }
+
+  /* top bar */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 10px; flex-wrap: wrap; }
+  .brand { font-weight: 900; letter-spacing: .02em; font-size: 15px; display: flex; align-items: center; gap: 7px; }
+  .brand svg { width: 22px; height: 22px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); white-space: nowrap; }
+  .chip b { font-weight: 700; }
+  .chip[data-src="on_device"] b { color: var(--ok); } .chip[data-src="in_cloud"] b { color: var(--cloud); }
+
+  /* hero */
+  .hero { position: relative; overflow: hidden; border-radius: 26px; padding: 26px 18px 18px; color: #fff;
+    background:
+      radial-gradient(120% 80% at 15% 10%, rgba(214, 233, 120, .45), transparent 55%),
+      radial-gradient(90% 70% at 90% 90%, rgba(120, 190, 170, .35), transparent 60%),
+      repeating-linear-gradient(115deg, rgba(255,255,255,.05) 0 2px, transparent 2px 14px),
+      linear-gradient(160deg, var(--green-1), var(--green-2)); }
+  .hero h1 { margin: 0 0 16px; text-align: center; font-size: 27px; line-height: 1.1; font-weight: 900; letter-spacing: -.01em; text-shadow: 0 2px 12px rgba(0,0,0,.25); }
+  .ask { display: flex; align-items: flex-end; gap: 6px; background: #fff; border-radius: 26px; padding: 6px 6px 6px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  .ask textarea { flex: 1; border: 0; resize: none; font: inherit; color: #1d2a1f; background: transparent; padding: 8px 0; height: 38px; max-height: 120px; }
+  .ask textarea::placeholder { color: #7b877d; }
+  .ask textarea:focus-visible { outline: none; }
+  .ask:focus-within { box-shadow: 0 0 0 3px var(--pill), 0 6px 24px rgba(0,0,0,.18); }
+  .pill { border-radius: 999px; padding: 9px 15px; font-weight: 700; white-space: nowrap; }
+  .pill.go { background: #fff; color: #1d2a1f; border: 1.5px solid #1d2a1f; }
+  .pill.go:hover { background: var(--pill); }
+  .pill:disabled { opacity: .55; cursor: default; }
+  .hero-row { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+  .pill.soft { background: var(--pill); color: #1d2a1f; } .pill.stop { background: #fff0ea; color: #9b2f12; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); margin: 16px auto 0; max-width: 460px; border-radius: 14px;
+    background: var(--glass); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.12); }
+  .stats div { padding: 9px 10px; text-align: left; }
+  .stats div + div { border-left: 1px solid rgba(255,255,255,.14); }
+  .stats b { display: block; font-size: 17px; font-weight: 800; } .stats span { font-size: 11px; opacity: .85; }
+
+  /* confirm */
+  #confirm { margin: 12px 0 0; padding: 14px; border-radius: 18px; background: #fff7e8; color: #3d2a06; border: 2px solid #f0b54a; }
+  #confirm p { margin: 0 0 10px; font-weight: 700; } #confirm .row { display: flex; gap: 8px; }
+  #approve { background: #1d2a1f; color: #fff; } #deny { background: #fff; color: #1d2a1f; border: 1.5px solid #1d2a1f; }
+
+  /* cards */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 14px 16px; margin-top: 12px; }
+  .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; justify-content: space-between; }
+  .empty { color: var(--muted); margin: 0; }
+  #result-card { border: 2px solid var(--pill); }
+  #answer { white-space: pre-wrap; margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+  #facts { margin: 0; padding-left: 18px; } #facts li { margin: 3px 0; } #facts a, #facts small { color: var(--muted); font-size: 12px; }
+
+  /* plan */
+  #plan { list-style: none; margin: 0; padding: 0; counter-reset: g; }
+  .goal { display: flex; gap: 10px; padding: 7px 0; counter-increment: g; }
+  .goal + .goal { border-top: 1px dashed var(--line); }
+  .goal .dot { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+  .goal .dot::before { content: counter(g); color: var(--muted); }
+  .goal.active .dot { border-color: var(--green-1); background: var(--pill); animation: pulse 1.4s ease-in-out infinite; }
+  .goal.active .dot::before { color: #1d2a1f; }
+  .goal.done .dot { background: var(--ok); border-color: var(--ok); } .goal.done .dot::before { content: "✓"; color: #fff; }
+  .goal.failed .dot { border-color: var(--bad); } .goal.failed .dot::before { content: "✕"; color: var(--bad); }
+  .goal.skipped { opacity: .55; }
+  .goal-text { font-weight: 600; } .goal-text small { display: block; font-weight: 400; color: var(--muted); }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(207, 231, 111, .45); } }
+
+  /* timeline */
+  #timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+  .ev { display: flex; gap: 10px; padding: 8px 0; position: relative; }
+  .ev:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 36px; bottom: -4px; width: 2px; background: var(--line); }
+  .ico { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--lime-2); font-size: 14px; z-index: 1; }
+  .ev.ok .ico { background: #dff0d3; color: var(--ok); } .ev.bad .ico { background: #fbe3da; color: var(--bad); }
+  .ev.plan .ico { background: var(--pill); color: #1d2a1f; } .ev.final .ico { background: var(--ok); color: #fff; }
+  .ev.warn .ico, .ev.pause .ico { background: #fbefd6; color: var(--warn); }
+  @media (prefers-color-scheme: dark) { .ev.ok .ico { background: #26401f; } .ev.bad .ico { background: #4a2a20; } .ev.warn .ico, .ev.pause .ico { background: #4a3a1c; } }
+  .ev-body { flex: 1; min-width: 0; }
+  .ev-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .ev-title { font-weight: 700; word-break: break-word; }
+  .src, .verdict { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--lime-2); }
+  .src.on_device { color: var(--ok); } .src.in_cloud { color: var(--cloud); }
+  .verdict.yes { background: var(--ok); color: #fff; } .verdict.advanced { color: var(--ok); } .verdict.none, .verdict.regressed { color: var(--warn); }
+  .ev-detail { color: var(--muted); font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
+  .ev-result { margin-top: 4px; font-size: 12.5px; padding: 6px 9px; border-radius: 10px; background: var(--lime-2); white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow: auto; }
+
+  /* memory */
+  #memory { list-style: none; margin: 0; padding: 0; }
+  .site + .site { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .site-head { display: flex; justify-content: space-between; align-items: center; }
+  .tips { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+  .link { background: none; color: var(--bad); font-size: 12px; font-weight: 600; padding: 2px 4px; }
+
+  /* status */
+  #status { position: fixed; left: 14px; right: 14px; bottom: 10px; padding: 8px 14px; border-radius: 999px; background: var(--glass); color: #fff;
+    font-weight: 600; font-size: 12.5px; min-height: 34px; display: flex; align-items: center; gap: 8px; }
+  #status:empty { display: none; }
+  body[data-mode="running"] #status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--pill); animation: pulse 1.2s infinite; }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
+</style>
+</head>
+<body data-mode="idle">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#4f8a3a" d="M32 6c14 0 24 11 24 26 0 14-9 24-24 24S8 46 8 32C8 17 18 6 32 6z"/><rect x="10" y="17" width="44" height="7" rx="3.5" fill="#17301b"/><circle cx="24" cy="34" r="4" fill="#fff"/><circle cx="40" cy="34" r="4" fill="#fff"/><path d="M26 44q6 5 12 0" stroke="#17301b" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+      SENSEI AGENT
+    </div>
+    <div class="chips" aria-label="Models in use">
+      <span class="chip" id="m-planner">Planner · <b>—</b></span>
+      <span class="chip" id="m-executor">Executor · <b>—</b></span>
+      <span class="chip" id="m-verifier">Verifier · <b>—</b></span>
+    </div>
+  </header>
+
+  <section class="hero">
+    <h1>Ask. Plan. Get it done.</h1>
+    <form class="ask" id="ask-form">
+      <textarea id="task" rows="1" aria-label="Task for Sensei" placeholder="What should Sensei do? e.g. Compare the populations of Lisbon and Porto"></textarea>
+      <button id="start" class="pill go">✦ Run agent</button>
+    </form>
+    <div class="hero-row">
+      <button id="stop" type="button" class="pill stop" hidden>■ Stop</button>
+      <button id="focus" type="button" class="pill soft" hidden>Show work window</button>
+    </div>
+    <div class="stats" aria-label="Run statistics">
+      <div><b id="st-steps">0</b><span>steps</span></div>
+      <div><b id="st-tools">0</b><span>tool calls</span></div>
+      <div><b id="st-device">—</b><span>on-device</span></div>
+      <div><b id="st-facts">0</b><span>facts found</span></div>
+    </div>
+  </section>
+
+  <div id="confirm" role="alertdialog" aria-labelledby="cq" hidden>
+    <p id="cq"></p>
+    <div class="row"><button id="approve" class="pill">Allow</button><button id="deny" class="pill">Deny</button></div>
+  </div>
+
+  <section class="card" id="result-card" hidden aria-labelledby="h-result">
+    <h2 id="h-result">Result</h2>
+    <p id="answer"></p>
+    <ul id="facts" aria-label="Facts and sources"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="h-plan">
+    <h2 id="h-plan">Plan</h2>
+    <p id="plan-empty" class="empty">The planner breaks your task into checkable subgoals.</p>
+    <ol id="plan"></ol>
+  </section>
+
+  <section class="card" aria-labelledby="h-flow">
+    <h2 id="h-flow">Workflow</h2>
+    <p id="timeline-empty" class="empty">Every tool call, its result and the verifier's verdict appear here.</p>
+    <ol id="timeline" aria-live="polite"></ol>
+  </section>
+
+  <section class="card" aria-labelledby="h-mem">
+    <h2 id="h-mem">Memory · what worked per site</h2>
+    <p id="memory-empty" class="empty">Nothing yet. After a run, verified clicks and typing on each site are remembered here.</p>
+    <ul id="memory"></ul>
+  </section>
+
+  <div id="status" role="status" aria-live="polite"></div>
+  <script type="module" src="./src/agent.js"></script>
+</body>
+</html>

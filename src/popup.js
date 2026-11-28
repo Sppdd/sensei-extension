@@ -51,6 +51,8 @@ refresh();
   }
 });
 
+$('agent').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'sensei:open-agent' }).then(() => window.close()));
+
 $('demo').addEventListener('click', async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   try {

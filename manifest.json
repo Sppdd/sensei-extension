@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "description": "A floating character that notices reading friction and drops tiny on-device explanations right into the page.",
   "minimum_chrome_version": "138",
-  "permissions": ["offscreen", "storage", "activeTab"],
+  "permissions": ["offscreen", "storage", "activeTab", "scripting", "debugger"],
+  "host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "src/background.js", "type": "module" },
   "action": { "default_popup": "popup.html", "default_title": "Sensei" },
   "content_scripts": [
@@ -14,6 +15,10 @@
     "demo-trigger": {
       "suggested_key": { "default": "Alt+Shift+S" },
       "description": "Simulate reading friction on the current page"
+    },
+    "open-agent": {
+      "suggested_key": { "default": "Alt+Shift+A" },
+      "description": "Open the Sensei Agent window"
     }
   }
 }

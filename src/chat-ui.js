@@ -33,7 +33,7 @@ const CSS = `
     header, form { border-color: #333842; } .msg.model, .live, header .badge { background: #2b2f37; }
   }`;
 
-export function createChat({ anchor, getContext, getNow, onSource, onUserMessage, live }) {
+export function createChat({ anchor, getContext, getNow, onSource, onUserMessage, onAgent, live }) {
   const host = document.createElement('sensei-chat');
   const root = host.attachShadow({ mode: 'closed' });
   root.innerHTML = `<style>${CSS}</style>
@@ -43,7 +43,7 @@ export function createChat({ anchor, getContext, getNow, onSource, onUserMessage
     <button class="live" aria-pressed="true" title="Live mode: Sensei speaks up on its own">Live</button>
     <button class="close" aria-label="Close chat">×</button></header>
   <div class="log" role="log" aria-live="polite"></div>
-  <form><textarea rows="1" placeholder="Ask about this page or video…" aria-label="Message Sensei"></textarea><button>Send</button></form>
+  <form><textarea rows="1" placeholder="Ask anything, or /do <task> to act…" aria-label="Message Sensei"></textarea><button>Send</button></form>
 </section>`;
   const $ = (s) => root.querySelector(s);
   const panel = $('.panel'), bubble = $('.bubble'), log = $('.log'), input = $('textarea'), sendBtn = $('form button');
@@ -72,14 +72,26 @@ export function createChat({ anchor, getContext, getNow, onSource, onUserMessage
       m.type === 'done' ? p.resolve(m.source) : p.reject(new Error(m.message));
     });
     port.onDisconnect.addListener(() => {
-      port = null;
-      portPromise = null;
-      started = false;
-      for (const p of pending.values()) p.reject(new Error('Sensei engine restarted — try again'));
-      pending.clear();
+      void chrome.runtime.lastError; // reading it marks the disconnect as handled (no "Unchecked runtime.lastError")
+      dropPort('Sensei engine restarted — try again');
     });
     return port;
   }
+
+  function dropPort(reason) {
+    port = null;
+    portPromise = null;
+    started = false;
+    for (const p of pending.values()) p.reject(new Error(reason));
+    pending.clear();
+  }
+
+  // Chrome closes extension ports when a page enters the back/forward cache; close ours first, reconnect on next use.
+  addEventListener('pagehide', () => {
+    if (!port) return;
+    port.disconnect();
+    dropPort('Page was navigated away from');
+  });
 
   async function start(opts = {}) {
     started = true; // set before awaiting so a quick first message doesn't start a second chat
@@ -153,6 +165,14 @@ export function createChat({ anchor, getContext, getNow, onSource, onUserMessage
     sendBtn.disabled = true;
     onUserMessage?.();
     addMsg('user', text);
+    const task = text.match(/^\/do\s+(.+)/is)?.[1];
+    if (task) { // "/do <task>" hands the job to the agent window
+      onAgent?.(task);
+      addMsg('model', 'On it — opening the Sensei Agent window. I will work in a separate window and ask before anything risky.');
+      busy = false;
+      sendBtn.disabled = false;
+      return;
+    }
     const out = addMsg('model', '…');
     let got = '';
     try {

@@ -18,3 +18,19 @@ test('garbage never throws', () => {
   assert.equal(normalizeDecision('not json', ids, 'b1').shouldIntervene, false);
   assert.equal(normalizeDecision('null', ids, 'b1').shouldIntervene, false);
 });
+
+import { fingerprint, looksBlocked } from '../src/decision.js';
+
+test('fingerprint: changes with page, stable otherwise', () => {
+  const p = { url: 'https://a.com', title: 't', lines: ['[0] a'], text: 'hello' };
+  assert.equal(fingerprint(p), fingerprint({ ...p }));
+  assert.notEqual(fingerprint(p), fingerprint({ ...p, text: 'bye' }));
+  assert.notEqual(fingerprint(p), fingerprint({ ...p, url: 'https://a.com/x' }));
+});
+
+test('looksBlocked: challenge pages yes, articles no', () => {
+  assert.equal(looksBlocked({ title: 'Just a moment...', head: '' }), true);
+  assert.equal(looksBlocked({ title: 'x', head: 'Please verify you are human to continue' }), true);
+  assert.equal(looksBlocked({ title: 'Our unusual traffic detected', head: '' }), true);
+  assert.equal(looksBlocked({ title: 'Lisbon - Wikipedia', head: 'Lisbon is the capital and largest city of Portugal' }), false);
+});

@@ -1,6 +1,10 @@
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from 'firebase/ai';
 import { app, cloudConfigured, appCheckStatus } from './firebase.js';
 import { DECISION_JSON_SCHEMA, normalizeDecision } from './decision.js';
+import {
+  PLAN_SCHEMA, STEP_SCHEMA, VERDICT_SCHEMA, EXTRACT_SCHEMA, normalizePlan, normalizeStep, normalizeVerdict, normalizeExtract,
+  plannerPrompt, executorPrompt, verifierPrompt, extractPrompt, chunkText,
+} from './agent-core.js';
 import { ON_DEVICE_OPTIONS } from './ai-options.js';
 
 
@@ -109,4 +113,58 @@ export async function streamReply(session, text, onChunk) {
     if (t) onChunk(t);
   }
   return (await response).inferenceSource || 'in_cloud';
+}
+
+
+// ---------- agent: planner (cloud-first) / executor (Nano) / verifier (Nano) / extractor (Nano) ----------
+const CLOUD_MODEL = import.meta.env.VITE_CLOUD_MODEL || 'gemini-3-flash-preview';
+const jsonModel = (schema, m, temperature = 0.2) => getGenerativeModel(ai, {
+  mode: m,
+  onDeviceParams: { createOptions: ON_DEVICE_OPTIONS, promptOptions: { responseConstraint: schema } },
+  inCloudParams: { model: CLOUD_MODEL, generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, temperature } },
+});
+
+// Planning is rare and benefits most from a bigger model, so it prefers the cloud when a Firebase project is set up.
+const plannerModel = jsonModel(PLAN_SCHEMA, cloudConfigured ? InferenceMode.PREFER_IN_CLOUD : InferenceMode.ONLY_ON_DEVICE);
+const executorModel = jsonModel(STEP_SCHEMA, mode);
+const executorCloud = cloudConfigured ? jsonModel(STEP_SCHEMA, InferenceMode.ONLY_IN_CLOUD) : null;
+const verifierModel = jsonModel(VERDICT_SCHEMA, mode, 0);
+const extractModel = jsonModel(EXTRACT_SCHEMA, mode, 0);
+export const canEscalate = Boolean(executorCloud);
+export const agentModels = {
+  planner: cloudConfigured ? 'Cloud (Nano fallback)' : 'Nano',
+  executor: cloudConfigured ? 'Nano (cloud fallback)' : 'Nano',
+  verifier: 'Nano',
+};
+
+async function run(model, prompt) {
+  const r = await model.generateContent(prompt);
+  return { text: r.response.text(), source: r.response.inferenceSource || 'in_cloud' };
+}
+
+export async function agentPlan(task, opts) {
+  const { text, source } = await run(plannerModel, plannerPrompt(task, opts));
+  return { plan: normalizePlan(text, task), source };
+}
+
+export async function agentStep(state, { escalate = false } = {}) {
+  const { text, source } = await run(escalate && executorCloud ? executorCloud : executorModel, executorPrompt(state));
+  return { step: normalizeStep(text), source };
+}
+
+export async function agentVerify(input) {
+  const { text, source } = await run(verifierModel, verifierPrompt(input));
+  return { verdict: normalizeVerdict(text), source };
+}
+
+// Ask each chunk in turn until one contains the answer.
+export async function agentExtract(question, fullText, sourceLabel) {
+  let source = 'on_device';
+  for (const chunk of chunkText(fullText)) {
+    const r = await run(extractModel, extractPrompt(question, chunk, sourceLabel));
+    source = r.source;
+    const ex = normalizeExtract(r.text);
+    if (ex.found) return { ...ex, source };
+  }
+  return { found: false, answer: '', quote: '', source };
 }

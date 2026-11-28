@@ -7,7 +7,7 @@ generated **on-device by Gemini Nano** through **Firebase AI Logic** (`firebase/
 It also **chats with you about what you're reading or watching**, and in **Live mode** it speaks up on its own while you read
 or watch — no highlighting or pausing needed.
 
-> **Status: phase 1 — on-device micro-interventions + live chat.** "Go Deeper" / "Quiz Me" cloud teaching, Firestore and Remote Config
+> **Status: phase 1 — on-device micro-interventions + live chat + agent mode.** "Go Deeper" / "Quiz Me" cloud teaching, Firestore and Remote Config
 > come next. Cloud fallback for the micro-check is already wired and turns on as soon as you add a Firebase config.
 
 ## How it works
@@ -45,6 +45,50 @@ content.js ──sensei:micro-check──▶ background.js ──▶ offscreen.h
 - Chat runs through `chatModel.startChat()` / `sendMessageStream()` in hybrid mode. Gemini Nano ignores system instructions,
   so the persona and page context go in the first chat turn instead.
 
+## Agent mode — Sensei does tasks for you
+
+Open it from the popup (**Open Sensei Agent**), with `Alt+Shift+A`, or with `/do <task>` in the chat. Type a task such as
+*"Compare the populations of Lisbon and Porto"* and press **Run agent**. The agent window shows the **plan**, a **workflow**
+timeline of every tool call (with its result, the model that ran it, and the verifier's verdict), the **result** with facts and
+their sources, and the per-site **memory**.
+
+**Three models, one job each** (all through `firebase/ai`):
+
+| Role | Runs on | Job |
+|---|---|---|
+| Planner | Cloud Gemini when configured (`prefer_in_cloud`), else Nano | Splits the task into 1–5 subgoals, each with a "done when" check. Called at the start and when stuck. |
+| Executor | Gemini Nano (`prefer_on_device`), one cloud step when stuck | Picks ONE tool call for the current subgoal. |
+| Verifier / extractor | Gemini Nano | After each step: is the subgoal done, what facts did we learn? Answers questions from page text, chunk by chunk. |
+
+**Tools** (`src/agent-tools.js`, `execute()` in `src/agent.js`):
+- `search(query)` — web search in the background (DuckDuckGo HTML; set `VITE_SEARCH_URL` to e.g. a SearXNG instance if it rate-limits you).
+- `read(url)` — fetch a page in the background **without your cookies** and keep its text. No tab needed.
+- `extract(question, from)` — Nano answers from the last read page or the open tab; long text is split to fit Nano's input limit.
+- `open(url)`, `click(target)`, `type(target, text, submit)`, `fill(fields, submit)`, `scroll`, `back` — act on a **separate work
+  window**, opened only when a task needs a real page. Targets are a visible label ("Search products") or `#n` from the element list.
+  Clicks and typing are real mouse/keyboard events via Chrome's debugger API (`src/cdp.js`; Chrome shows a "debugging" bar), with a
+  script-injection fallback.
+- `done(answer)`, `ask(question)`.
+
+**Memory:**
+- *Working memory:* the subgoals and the verified facts (with source URLs) are what the executor sees, not the raw step log.
+- *Run summary:* older steps collapse to one-liners; the last 5 stay verbatim. Every executor prompt is built to a 6,000-character
+  budget so it fits Gemini Nano.
+- *Per-site memory:* clicks/typing that the verifier confirmed as progress (and ones that didn't work) are saved per domain in
+  `chrome.storage.local` and shown to the planner and executor on the next visit. You can **Forget** a site in the agent window.
+
+**Getting unstuck** (per subgoal): no progress twice → "change approach" hint; three times → that step goes to the cloud executor
+(if configured); 8 steps on one subgoal or 4 without progress → **re-plan** the remaining subgoals; after 2 re-plans → **pause and
+ask you**. Type guidance and press **Continue**; the run keeps its plan and facts.
+
+**Safety** (enforced in code, not by the prompt): never types into password or card fields; asks **Allow / Deny** before clicking
+anything that looks like submit/send/buy/pay/delete/sign in, and before submitting POST forms; human-check or "access blocked" pages
+pause the run and hand over to you (never worked around); model output is validated (`normalizeStep`), only http(s) URLs; page text is
+passed as untrusted data. Agent mode needs `scripting`, `debugger` and access to all http(s) sites.
+
+**Limits:** Nano is small; search/read/extract lookups work best, long multi-site click-throughs are where the cloud planner and
+escalation matter. No screenshots, iframes, shadow DOM or file uploads.
+
 ## Files
 
 | File | Role |
@@ -56,6 +100,12 @@ content.js ──sensei:micro-check──▶ background.js ──▶ offscreen.h
 | `src/firebase.js` | `initializeApp` + App Check (debug token / reCAPTCHA v3) |
 | `src/decision.js` | JSON schema + output validation (unit-tested) |
 | `src/content.js` | Friction detector, sprite, inline annotation cards, live loop |
+| `src/agent.js`, `agent.html` | Agent window (plan, workflow, results, memory) and the plan → act → verify loop |
+| `src/agent-core.js` | Pure agent logic: schemas, output validation, prompt budget, target matching, memory helpers (unit-tested) |
+| `src/agent-tools.js` | Background `search` / `read` tools |
+| `src/agent-memory.js` | Per-site tips in `chrome.storage.local` |
+| `src/agent-page.js` | `observe()` / `prepare()` / `act()` injected into the work tab (self-contained functions) |
+| `src/cdp.js` | Real mouse/keyboard input via the debugger API |
 | `src/chat-ui.js` | Chat panel + speech bubble, streaming over a port to the offscreen tutor |
 | `src/page-context.js` | Page/video context: nearby paragraphs, selection, captions buffer, timestamp |
 | `popup.html`, `src/popup.js` | Status (Nano availability, mode, App Check, last source), model download, demo trigger |

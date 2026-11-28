@@ -242,6 +242,7 @@ const chat = createChat({
     chrome.storage.local.set({ lastSource: source, lastAt: Date.now() });
   },
   onUserMessage: () => { ignored = 0; },
+  onAgent: (task) => chrome.runtime.sendMessage({ type: 'sensei:open-agent', task, from: location.href }),
   live: liveStore,
 });
 

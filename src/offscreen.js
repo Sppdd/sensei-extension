@@ -13,14 +13,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'sensei-chat') return;
   let session = null;
+  let closed = false;
   let queue = Promise.resolve(); // replies must not interleave
+  port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError; // e.g. the tab's page went into the back/forward cache
+    closed = true;
+    session = null;
+  });
   port.onMessage.addListener((msg) => {
     queue = queue.then(async () => {
+      if (closed) return;
       try {
         if (msg.type === 'start') session = startTutorChat(msg.context, msg.note);
         if (msg.type === 'send') {
           session ??= startTutorChat(msg.context || '', null);
-          const source = await streamReply(session, msg.text, (text) => port.postMessage({ type: 'chunk', id: msg.id, text }));
+          const source = await streamReply(session, msg.text, (text) => { if (!closed) port.postMessage({ type: 'chunk', id: msg.id, text }); });
+          if (closed) return;
           port.postMessage({ type: 'done', id: msg.id, source });
         }
       } catch (e) {

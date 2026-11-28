@@ -5,7 +5,7 @@ import manifest from './manifest.json' with { type: 'json' };
 export default defineConfig({
   plugins: [crx({ manifest })],
   build: {
-    // The offscreen document isn't referenced by the manifest, so list it explicitly.
-    rollupOptions: { input: { offscreen: 'src/offscreen.html' } },
+    // The offscreen and agent pages aren't referenced by the manifest, so list them explicitly.
+    rollupOptions: { input: { offscreen: 'src/offscreen.html', agent: 'agent.html' } },
   },
 });
